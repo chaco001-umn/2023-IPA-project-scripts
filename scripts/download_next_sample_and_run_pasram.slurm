@@ -56,8 +56,16 @@ touch "${results_path}${sample}.done"
 module load sratoolkit/3.0.0
 
 cd $outdir
-prefetch $sample --ngc $keyfile -t $tmp -X 100g
-fasterq-dump $sample --ngc $keyfile -t $tmp -e 8 -m 128g --disk-limit 1000g
+
+if [ ! -e "${sample}"*_1*.fastq ] || [ ! -e "${sample}"*_2*.fastq ]; then
+    echo "downloading fastqs"
+    prefetch $sample --ngc $keyfile -t $tmp -X 100g
+    fasterq-dump $sample --ngc $keyfile -t $tmp -e 8 -m 128g --disk-limit 1000g
+else
+    echo "skipping fastqs, already found. delete and restart to redownload"
+fi
+
+
 
 # now make the file list for this sample
 list_path="$outdir/$sample.list"
