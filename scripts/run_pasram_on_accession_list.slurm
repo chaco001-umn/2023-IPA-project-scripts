@@ -40,6 +40,9 @@ echo "bams_path $bams_path"
 echo "fastq_dir $fastq_dir"
 echo "PASRAM_outdir $PASRAM_outdir"
 
+tmp=/home/moriarity_27289/chaco001/tmp/
+
+
 # make the directory structure if it doesn't exist
 if [ ! -d "$results_base" ]; then
     mkdir "$results_base"
