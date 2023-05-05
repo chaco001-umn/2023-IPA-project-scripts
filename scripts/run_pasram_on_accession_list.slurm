@@ -1,0 +1,118 @@
+#!/bin/bash -l        
+#SBATCH --time=8:00:00
+#SBATCH --ntasks=24
+#SBATCH --mem=256g
+#SBATCH --tmp=128g
+#SBATCH --mail-type=ALL  
+#SBATCH --mail-user=chaco001@umn.edu
+#SBATCH -p msismall
+
+
+# point is in the title. this will just download and run one sample, then delete the download.
+# it works in a directory structure based on the basename of the accession list given as the argument
+# When it starts, it creates a zero-byte file called
+# <sample>.DONE in the results_path. This is because we also don't want multiple
+# jobs starting the same sample, just because the final results file hadn't been
+# made yet. Be aware it doesn't mean the sample is actually done. 
+
+# downloads data from SRA and puts it into hard-coded directories
+set -euo pipefail
+
+echo "sleeping a random amount of time up to 20s to prevent simultaneous analysis of one sample..."
+sleep $((RANDOM % 20))
+echo "awake now!"
+
+accession_list=$1
+#accession_list=/home/moriarity_27289/chaco001/input/SRR_Acc_List_AllHisat2000.txt
+
+accession=$(basename "$accession_list")
+results_base=/home/moriarity_27289/chaco001/output/${accession//.txt/}
+results_path=${results_base}/reliables/
+bams_path=${results_base}/bams/
+fastq_dir=/home/moriarity_27289/chaco001/input/${accession//.txt/}/
+PASRAM_outdir=${results_base}/pasram_out/
+
+echo "accession list $accession_list"
+echo "accession $accession"
+echo "results_base $results_base"
+echo "results_path $results_path"
+echo "bams_path $bams_path"
+echo "fastq_dir $fastq_dir"
+echo "PASRAM_outdir $PASRAM_outdir"
+
+# make the directory structure if it doesn't exist
+if [ ! -d "$results_base" ]; then
+    mkdir "$results_base"
+fi
+if [ ! -d "$results_path" ]; then
+    mkdir "$results_path"
+fi
+if [ ! -d "$bams_path" ]; then
+    mkdir "$bams_path"
+fi
+if [ ! -d "$fastq_dir" ]; then
+    mkdir "$fastq_dir"
+fi
+if [ ! -d "$PASRAM_outdir" ]; then
+    mkdir "$PASRAM_outdir"
+fi
+
+
+#keyfile=/home/moriarity_27289/chaco001/input/prj_27289_D37603.ngc
+
+
+# this loop grabs the next sample that doesn't have any matching files in the reliables results dir
+while read -r sample; do
+  existing_results=$(find "$results_path" -name "*$sample*")
+
+  if [ ! "$existing_results" ]; then
+    echo "Analyzing sample $sample"
+    break
+  fi
+  
+done < $accession_list
+
+# if no un-analyzed samples were found, exit the script
+if [ "$existing_results" ]; then
+    echo "no un-analzyed samples found, exiting early with code 1"
+    exit 1
+fi
+
+echo "making sample .done file here: ${results_path}${sample}.done"
+touch "${results_path}${sample}.done"
+
+
+# download step
+module load sratoolkit/3.0.0
+
+cd $fastq_dir
+
+if [ ! -e "${sample}"*_1*.fastq ] || [ ! -e "${sample}"*_2*.fastq ]; then
+    echo "downloading fastqs"
+    prefetch $sample -t $tmp -X 100g
+    fasterq-dump $sample -t $tmp -e 8 -m 128g --disk-limit 1000g
+else
+    echo "skipping fastqs, already found. delete and restart to redownload"
+fi
+
+
+
+# now make the file list for this sample, i.e. a stupid file with just the name of one sample in it
+list_path="$fastq_dir/$sample.list"
+echo "$sample" >  $list_path
+
+# run the actual pipeline
+cd /home/moriarity_27289/chaco001/IPA-neoantigen-prediction
+./run_one_pasram_sample.sh $list_path $accession $fastq_dir $PASRAM_outdir
+
+# copy the reliables to the results path
+cd $PASRAM_outdir
+cp *reliables* $results_path
+cp *.bam $bams_path
+
+# delete the SRA and fastqs
+cd $fastq_dir
+rm -R "$sample" # removes the SRA directory
+rm "*$sample*" # removes the fastqs
+
+echo "done!"
