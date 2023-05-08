@@ -26,11 +26,12 @@ accession_list=$1
 #accession_list=/home/moriarity_27289/chaco001/input/SRR_Acc_List_AllHisat2000.txt
 
 accession=$(basename "$accession_list")
-results_base=/home/moriarity_27289/chaco001/output/${accession//.txt/}
+accession=${accession//.txt/}
+results_base=/home/moriarity_27289/chaco001/output/${accession}
 results_path=${results_base}/reliables/
 bams_path=${results_base}/bams/
-fastq_dir=/home/moriarity_27289/chaco001/input/${accession//.txt/}/
-PASRAM_outdir=${results_base}/pasram_out/
+fastq_dir=/home/moriarity_27289/chaco001/input/${accession}/
+PASRAM_outdir=${results_base}/pasram_out
 
 echo "accession list $accession_list"
 echo "accession $accession"
@@ -104,18 +105,24 @@ fi
 list_path="$fastq_dir/$sample.list"
 echo "$sample" >  $list_path
 
+# make the pasram_outdir end in the sample name so that each sample is truly processed independently
+# (otherwise a dataset/accession list - wide bed file gets made and used)
+PASRAM_outdir="${PASRAM_outdir}/${sample}"
+echo "sample outdir: $PASRAM_outdir"
+
 # run the actual pipeline
 cd /home/moriarity_27289/chaco001/IPA-neoantigen-prediction
 ./run_one_pasram_sample.sh $list_path $accession $fastq_dir $PASRAM_outdir
 
 # copy the reliables to the results path
 cd $PASRAM_outdir
-cp *reliables* $results_path
+cp *reliables.filtered_by_uniprot.txt $results_path
 cp *.bam $bams_path
 
 # delete the SRA and fastqs
 cd $fastq_dir
 rm -R "$sample" # removes the SRA directory
-rm "*$sample*" # removes the fastqs
-
+rm "${sample}_1.fastq" # removes the fastqs and the .list file
+rm "${sample}_2.fastq"
+rm "${sample}.list"
 echo "done!"
