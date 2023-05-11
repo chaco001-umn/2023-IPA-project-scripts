@@ -102,7 +102,7 @@ fi
 
 
 # now make the file list for this sample, i.e. a stupid file with just the name of one sample in it
-list_path="$fastq_dir/$sample.list"
+list_path="$fastq_dir$sample.list"
 echo "$sample" >  $list_path
 
 # make the pasram_outdir end in the sample name so that each sample is truly processed independently
