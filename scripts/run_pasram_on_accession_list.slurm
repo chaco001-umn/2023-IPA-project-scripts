@@ -3,7 +3,7 @@
 #SBATCH --ntasks=24
 #SBATCH --mem=256g
 #SBATCH --tmp=128g
-#SBATCH --mail-type=ALL  
+#SBATCH --mail-type=fail  
 #SBATCH --mail-user=chaco001@umn.edu
 #SBATCH -p msismall
 

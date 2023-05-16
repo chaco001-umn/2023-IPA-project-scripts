@@ -66,7 +66,8 @@ fi
 
 
 # this loop grabs the next sample that doesn't have any matching files in the reliables results dir
-while read -r sample; do
+samples=$(cat $accession_list)
+for sample in $samples; do
   existing_results=$(find "$results_path" -name "*$sample*")
 
   if [ ! "$existing_results" ]; then
@@ -74,7 +75,7 @@ while read -r sample; do
     break
   fi
   
-done < $accession_list
+done
 
 # if no un-analyzed samples were found, exit the script
 if [ "$existing_results" ]; then
