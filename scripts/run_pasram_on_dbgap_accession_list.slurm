@@ -86,13 +86,17 @@ fi
 echo "making sample .done file here: ${results_path}${sample}.done"
 touch "${results_path}${sample}.done"
 
+# make the pasram_outdir end in the sample name so that each sample is truly processed independently
+# (otherwise a dataset/accession list - wide bed file gets made and used)
+PASRAM_outdir="${PASRAM_outdir}/${sample}"
+mkdir -p "${PASRAM_outdir}"
+echo "sample outdir: $PASRAM_outdir"
 
-# download step
-module load sratoolkit/3.0.0
 
+# download step--only if the files arent not found
 cd $fastq_dir
-
 if [ ! -e "${sample}"*_1*.fastq ] || [ ! -e "${sample}"*_2*.fastq ]; then
+    module load sratoolkit/3.0.0
     echo "downloading fastqs"
     prefetch $sample --ngc $keyfile -t $tmp -X 100g
     fasterq-dump $sample --ngc $keyfile -t $tmp -e 8 -m 128g --disk-limit 1000g
@@ -100,16 +104,16 @@ else
     echo "skipping fastqs, already found. delete and restart to redownload"
 fi
 
+if [ -f ${bams_path}${sample}Aligned.out.bam ]; then
+    echo "bam found, so copying ${sample}Aligned.out.bam to outdir to speed process..."
+    cp ${bams_path}${sample}Aligned.out.bam ${PASRAM_outdir}
+fi
 
 
 # now make the file list for this sample, i.e. a stupid file with just the name of one sample in it
 list_path="$fastq_dir/$sample.list"
 echo "$sample" >  $list_path
 
-# make the pasram_outdir end in the sample name so that each sample is truly processed independently
-# (otherwise a dataset/accession list - wide bed file gets made and used)
-PASRAM_outdir="${PASRAM_outdir}/${sample}"
-echo "sample outdir: $PASRAM_outdir"
 
 # run the actual pipeline
 cd /home/moriarity_27289/chaco001/IPA-neoantigen-prediction
