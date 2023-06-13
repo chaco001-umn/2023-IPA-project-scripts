@@ -107,6 +107,7 @@ fi
 if [ -f ${bams_path}${sample}Aligned.out.bam ]; then
     echo "bam found, so copying ${sample}Aligned.out.bam to outdir to speed process..."
     cp ${bams_path}${sample}Aligned.out.bam ${PASRAM_outdir}
+    cp ${bams_path}${sample}Log.final.out ${PASRAM_outdir}
 fi
 
 
@@ -123,6 +124,7 @@ cd /home/moriarity_27289/chaco001/IPA-neoantigen-prediction
 cd $PASRAM_outdir
 cp *reliables.filtered_by_uniprot.txt $results_path
 cp *.bam $bams_path
+cp *Log.final.out $bams_path
 
 # delete the SRA and fastqs
 cd $fastq_dir
