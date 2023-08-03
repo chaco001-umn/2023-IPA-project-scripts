@@ -1,0 +1,206 @@
+---
+title: "TARGET pasram analysis"
+author: "Jeremy Chacón"
+date: "`r Sys.Date()`"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(dplyr)
+library(stringr)
+library(ggplot2)
+library(gridExtra)
+source("../r_scripts/functions.R")
+
+htmltools::tagList(DT::datatable(mtcars, extensions = "Buttons",
+          options = list(dom = 'Blfrtip',
+                               buttons = c("copy", "csv", "excel"))))
+```
+
+# Introduction
+
+This report shows the results from the PASRAM analysis of the TARGET Osteosarcoma RNASeq samples run on a HISEQ 2000 machine. It uses the bug-fixed version of PASRAM described in the Sarver_analysis_v2 report. Like that analysis, each sample was run through single-sample mode first, then in group-mode. The group-mode data are most useful, as this is where information was shared across samples to increase IPA site support. 
+
+
+# Results data location and explanation
+
+I have placed all of the results for this assay into a shared directory in the moriarity_27289 group folder, as shown below. The top directory is "pasram_TARGET."
+
+In that directory, there are four additional directories, and one tab-delimited text file ending in "summary_table.txt". The summary table is the same as below. It contains a single line per IPA site and as many statistics about that site as I could calculate. Important note: if none of the supporting samples also had soft-clipped read evidence, then there will be NA for the soft-clipped-related statistics.
+
+The reliables_group_mode and reliables_single_mode folders show the per-sample IPA sites, after having run through single-sample mode or group-mode. You probably only ever need to look in the group-mode data. The only piece of information in these files that is not in the summary is the neoantigens. There is one row per neoantigen, meaning there is >1 row per IPA site in those files. 
+
+The soft_clipped_support_data contains per-sample data that shows the actual read / soft-clipped part of the read that was used as support for an IPA site. There is one row per read, meaning there is >1 row per IPA site in those files. This file is mostly only useful to access the soft-clipped parts of the read in case a different filtering paradigm is desired to be applied. 
+
+The final directory holds the bams generated during the pipeline. 
+
+# Summary plots 
+
+The following graphs show some summary information about the IPA sites.
+
+
+
+```{r}
+
+  topdir = "../../output/SRR_Acc_List_AllHisat2000"
+  single_path = paste0(topdir, "/reliables/")
+  group_path = paste0(topdir, "/pasram_out/grouped_reliables/")
+  single = load_samples_and_extract_data(single_path) %>%
+    mutate(analysis = "single")
+  grouped = load_samples_and_extract_data(group_path) %>%
+    mutate(analysis = "grouped")
+  results = single %>%
+    rbind(grouped) %>%
+    select(-Neoantigen) %>%
+    distinct()
+```  
+
+**Number of IPA sites per sample**
+
+
+The x-axis shows how many IPA sites were found in a sample. The y-axis is the number of samples with that many IPA sites. For grouped-mode, a sample could have soft-clipped AND expression evidence, or just expression evidence (if another sample had soft-clipped evidence). These different data are shown in the different columns.
+
+
+```{r}
+  results %>%
+    group_by(sample, analysis) %>%
+    summarize(IPAs = n()) %>%
+    ungroup() %>%
+    mutate(evidence = "poly-A reads not needed in-sample") %>%
+    rbind(results %>%
+            filter(soft.clipped.read.number > 0) %>%
+            group_by(sample, analysis) %>%
+            summarize(IPAs = n()) %>%
+            ungroup() %>%
+            mutate(evidence = "poly-A reads needed in-sample")) %>%
+    ggplot(aes(x = IPAs))+
+    geom_histogram(color = "black")+
+    facet_grid(analysis ~ evidence)+
+    labs(y = "# samples")+
+    theme_light(11)
+```
+
+**Average Number of IPA sites per Gene**
+
+These plots show the total number of IPA sites found in a gene divided by the number of samples analyzed. The left-hand plot is the single-sample mode results, and the right is the grouped-mode. If there were more than 20 genes hit in this dataset, only the top 20 are shown. Note that these averages do not discern evenness, meaning, a number of 1 could mean that, at one extreme, each sample had one hit in that gene's intron, and on the other extreme, one sample had as many hits in that gene as there were samples analyzed.
+
+```{r}
+  a = results %>%
+    filter(analysis == "single") %>%
+    mutate(n_samples = length(unique(sample))) %>%
+    group_by(GeneName) %>%
+    summarize(n = n(),
+              hits_per_sample = n() / first(n_samples))%>%
+    ungroup() %>%
+    mutate(Gene = factor(GeneName,
+                         levels = GeneName[order(n)])) %>%
+    top_n(20) %>%
+    ggplot(aes(x = Gene, y = hits_per_sample))+
+    geom_bar(stat = "identity")+
+    coord_flip()+
+    labs(y = "# hits per sample (single-sample mode)")+
+      theme_light(11)
+  
+  b = results %>%
+    filter(analysis == "grouped") %>%
+    mutate(n_samples = length(unique(sample))) %>%
+    group_by(GeneName) %>%
+    summarize(n = n(),
+              hits_per_sample = n() / first(n_samples))%>%
+    ungroup() %>%
+    mutate(Gene = factor(GeneName,
+                         levels = GeneName[order(n)])) %>%
+    top_n(20) %>%
+    ggplot(aes(x = Gene, y = hits_per_sample))+
+    geom_bar(stat = "identity")+
+    coord_flip()+
+    labs(y = "# hits per sample (grouped-sample mode)")+
+      theme_light(11)
+  gridExtra::grid.arrange(a,b, nrow = 1)
+```
+
+**Distinct IPA sites per Gene**
+
+These plots show the number of unique IPA sites found, per gene, across the dataset. If more than 50 genes were hit, only the top 20 are shown. 
+
+```{r}
+  results %>%
+    select(GeneName, IPA.site) %>%
+    distinct() %>%
+    group_by(GeneName) %>%
+    summarize(n = n()) %>%
+    ungroup() %>%
+    mutate(Gene = factor(GeneName,
+                         levels = GeneName[order(n)])) %>%
+    top_n(20) %>%
+    ggplot(aes(x = Gene, y = n))+
+    geom_bar(stat = "identity")+
+    coord_flip()+
+    labs(y = "# distinct IPA sites found")+
+    theme_light(11)
+```
+
+# Downloadable summary table. 
+
+Here is a downloadable table with each IPA site found and statistics about its evidence is present. This table is likely the most useful thing to use when prioritizing IPA sites. 
+  
+This table has one row per IPA site. It does not contain the putative neoantigens, which are in the sample-specific 'reliables_filtered_by_uniprot.txt' files, nor does it have the full cigar / read / soft-clipping info for all softclipped supporting reads, which are in the 'IPAs_and_soft_clipped_supporting_reads.txt' files. Click a title to sort by that column. Also note the download buttons.
+
+The most critical information for sorting the IPA sites is total_supporting_samples, samples_with_softclipped, samples_with_expression_evidence_only, total_soft_clipped_reads, unique_softclipped_reads, and mean_prop_As
+
+```{r results='asis'}
+  cat("COLUMN EXPLANATIONS: \n\n")
+  cat(" - Chrom: chromosome. \n\n")
+  cat(" - IPA.site: the location of the IPA site. \n\n")
+  cat(" - Strand: which strand the gene is on. \n\n")
+  cat(" - Upstream.exon.intron.boundary: the nearest upstream exon position (strand-dependent). \n\n")
+  cat(" - First.stop.codon.encountered: the first stop codon found after the Upstream.exon.intron.boundary. \n\n")
+  cat(" - GeneName: the gene the IPA.site is within. \n\n")
+  cat(" - total_supporting_samples: how many samples in total supported this IPA site. \n\n")
+  cat(" - samples_with_softclipped: how many supporting samples had soft-clipping evidence in addition to expression. \n\n")
+  cat(" - samples_with_expression_support_only: how many supporting samples only had expression support. \n\n")
+  cat(" - total_softclipped_reads: the total number of soft-clipped reads supporting the IPA.site. \n\n")
+  cat(" - supporting_samples: the names of the samples supporting this IPA.site, comma-delimited. \n\n")
+  cat(" - mean_prop_As:the average proportion of As(Ts) in the soft-clipped part of the reads supporting this IPA.site. \n\n")
+  cat(" - mean_num_As: the average number of As(Ts) in the soft-clipped part of the reads supporting this IPA.site. \n\n")
+  cat(" - mean_softclipped_length: the average length of the soft-clipped part of the reads supporting this IPA.site. \n\n")
+  cat(" - unique_softclipped_reads: the number of UNIQUE soft-clipped reads supporting this IPA.site. \n\n")
+  cat(" - samples_with_softclipping: the names of the samples supporting this IPA.site with soft-clipped evidence, comma-delimited. \n\n")
+  cat(" - soft_clip_eg: an example soft-clipped part of a read supporting the IPA.site. \n\n")
+  cat(" - genelength: The full gene length, taken from the human protein atlas. \n\n")
+  cat(" - class: If the gene is predicted transmembrane, or secreted, or both, this is shown here. If empty, it is not predicted by the human protein atlas to be in of those categories. \n\n")
+```
+
+
+```{r}
+  grouped = grouped %>%
+  dplyr::select(-Neoantigen) %>%
+  distinct() 
+  
+  
+  # assemble the main results
+  tbl = get_tbl_from_grouped(grouped)
+  
+  # get the reads-related data
+  softclipped_data = load_soft_clipping_files(topdir)
+  
+  atlas = load_protein_atlas_data() 
+
+  # put together the two tbls
+  results = tbl %>% 
+    left_join(softclipped_data) %>%
+    select(-Chr) %>%
+    left_join(atlas) %>%
+    arrange(desc(mean_prop_As),
+            desc(total_supporting_samples))
+
+  DT::datatable(results, extensions = "Buttons",
+          options = list(dom = 'Blfrtip',
+                               buttons = list(
+                list(extend = 'csv'),
+                list(extend = 'excel'),
+                list(extend = 'copy')))) 
+
+
+```
