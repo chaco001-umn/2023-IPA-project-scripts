@@ -1,5 +1,5 @@
 #!/bin/bash -l        
-#SBATCH --time=8:00:00
+#SBATCH --time=12:00:00
 #SBATCH --ntasks=24
 #SBATCH --mem=256g
 #SBATCH --tmp=128g
